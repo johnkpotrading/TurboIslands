@@ -1,5 +1,5 @@
 /* Cache hors-ligne. Changez VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION='turbo-islands-1';
+const VERSION='turbo-islands-2';
 const FILES=["./",
 "./assets/car.txt",
 "./assets/car_lod.txt",
@@ -23,6 +23,7 @@ const FILES=["./",
 "./vendor/fonts/russo-one-latin-400-normal.woff2",
 "./vendor/peerjs.min.js",
 "./vendor/three/build/three.module.js",
+"./vendor/three/examples/jsm/environments/RoomEnvironment.js",
 "./vendor/three/examples/jsm/loaders/GLTFLoader.js",
 "./vendor/three/examples/jsm/objects/Sky.js",
 "./vendor/three/examples/jsm/objects/Water.js",
