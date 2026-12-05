@@ -1,0 +1,6 @@
+{
+  "appId": "fr.turboislands.jeu",
+  "appName": "Turbo Islands",
+  "webDir": "web",
+  "android": { "allowMixedContent": false, "backgroundColor": "#1a1030" }
+}
