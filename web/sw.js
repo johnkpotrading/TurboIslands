@@ -1,6 +1,7 @@
 /* Cache hors-ligne. Changez VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION='turbo-islands-2';
-const FILES=["./",
+const VERSION='turbo-islands-5';
+const FILES=[
+"./",
 "./assets/car.txt",
 "./assets/car_lod.txt",
 "./assets/dirt.jpg",
@@ -9,6 +10,15 @@ const FILES=["./",
 "./assets/rock.jpg",
 "./assets/rock_n.jpg",
 "./assets/sand.jpg",
+"./assets/sfx/eng1.wav",
+"./assets/sfx/eng2.wav",
+"./assets/sfx/eng3.wav",
+"./assets/sfx/eng4.wav",
+"./assets/sfx/eng5.wav",
+"./assets/sfx/eng6.wav",
+"./assets/sfx/eng7.wav",
+"./assets/sfx/eng8.wav",
+"./assets/sfx/turbo.wav",
 "./assets/sky_rgbe.png",
 "./assets/water_n.jpg",
 "./icons/icon-192.png",
