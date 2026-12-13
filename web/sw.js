@@ -1,5 +1,5 @@
 /* Cache hors-ligne. Changez VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION='turbo-islands-5';
+const VERSION='turbo-islands-6';
 const FILES=[
 "./",
 "./assets/car.txt",
@@ -10,15 +10,6 @@ const FILES=[
 "./assets/rock.jpg",
 "./assets/rock_n.jpg",
 "./assets/sand.jpg",
-"./assets/sfx/eng1.wav",
-"./assets/sfx/eng2.wav",
-"./assets/sfx/eng3.wav",
-"./assets/sfx/eng4.wav",
-"./assets/sfx/eng5.wav",
-"./assets/sfx/eng6.wav",
-"./assets/sfx/eng7.wav",
-"./assets/sfx/eng8.wav",
-"./assets/sfx/turbo.wav",
 "./assets/sky_rgbe.png",
 "./assets/water_n.jpg",
 "./icons/icon-192.png",
@@ -42,4 +33,4 @@ const FILES=[
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
-  e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request)))});
+  e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request).then(res=>{if(res.ok&&e.request.url.includes('/sfx/')){const cl=res.clone();caches.open(VERSION).then(c=>c.put(e.request,cl))}return res})))});
