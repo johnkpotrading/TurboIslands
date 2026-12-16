@@ -1,5 +1,5 @@
 /* Cache hors-ligne. Changez VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION='turbo-islands-6';
+const VERSION='turbo-islands-7';
 const FILES=[
 "./",
 "./assets/car.txt",
@@ -33,4 +33,5 @@ const FILES=[
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||new URL(e.request.url).origin!==location.origin)return;
+  if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).then(r=>{const cl=r.clone();caches.open(VERSION).then(c=>c.put('./index.html',cl));return r}).catch(()=>caches.match('./index.html')));return}
   e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||fetch(e.request).then(res=>{if(res.ok&&e.request.url.includes('/sfx/')){const cl=res.clone();caches.open(VERSION).then(c=>c.put(e.request,cl))}return res})))});
