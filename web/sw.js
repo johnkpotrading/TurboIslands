@@ -1,5 +1,5 @@
 /* Cache hors-ligne. Changez VERSION à chaque mise en ligne pour forcer la mise à jour. */
-const VERSION='turbo-islands-9';
+const VERSION='turbo-islands-10';
 const FILES=[
 "./",
 "./assets/car.txt",
