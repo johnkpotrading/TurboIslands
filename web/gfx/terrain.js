@@ -3,7 +3,7 @@
    relief fin (érosion, strates) calculé une seule fois au chargement.
    ========================================================================== */
 import * as THREE from 'three';
-import {GU,hook,rep,WORLD} from './core.js';
+import {GU,hook,rep,WORLD,CARTE} from './core.js';
 
 /* tableau de textures : 8 matières dans une seule texture (une seule liaison GPU) */
 export function texArray(renderer,urls,size,srgb,onDone){
@@ -22,6 +22,35 @@ float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return f
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int k=0;k<5;k++){s+=a*vn(p);a*=.5;p=mat2(1.6,1.2,-1.2,1.6)*p+17.3;}return s/.97;}
 float ridg(vec2 p){float s=0.,a=.5;for(int k=0;k<4;k++){float n=1.-abs(vn(p)*2.-1.);s+=a*n*n;a*=.5;p=mat2(1.6,1.2,-1.2,1.6)*p+9.1;}return s/.94;}`;
+
+/* tunnels : uTu contient des couples (début, demi-largeur) (fin, hauteur) */
+const TUNNEL=`uniform vec4 uTu[16];
+bool dansTunnel(vec3 P){bool o=false;for(int i=0;i<16;i+=2){vec4 a=uTu[i],b=uTu[i+1];if(a.y<-8e3)continue;vec2 d=b.xz-a.xz,q=P.xz-a.xz;float l2=dot(d,d),t=dot(q,d)/l2;if(t<0.||t>1.)continue;float lat=abs(q.x*d.y-q.y*d.x)/sqrt(l2),y=mix(a.y,b.y,t);if(lat<a.w&&P.y>y-1.5&&P.y<y+b.w)o=true;}return o;}`;
+/* sols de la carte Espace : quatre mondes (Lune, Mars, glace, nébuleuse), un couple sol + falaise par monde ;
+   carte de mélange : R Mars, V glace, B nébuleuse, A zone invisible (une construction la recouvre) */
+const SOL_ESPACE=(N,n1)=>`
+{vec3 P=vWPos;vec2 u0=P.xz*${(1/WORLD).toFixed(8)}+.5;vec4 tn=texture2D(uTN,u0);vec4 sp=texture2D(uSp,u0*${(N/n1).toFixed(6)}+${(.5/n1).toFixed(7)});vec4 lm=texture2D(uLM,u0);
+wn.xz=tn.rg*2.-1.;wn.y=sqrt(max(1.-dot(wn.xz,wn.xz),.01));float dist=length(P-uCam),far=smoothstep(14.,130.,dist),cav=tn.b,mac=tn.a;
+vec2 w=vec2(P.x,-P.z),wr=vec2(w.x*.81-w.y*.59,w.x*.59+w.y*.81);vec3 an=abs(wn);vec2 sd=an.x>an.z?vec2(P.z,P.y):vec2(P.x,P.y);float slope=wn.y;
+float ty=sp.r>.5?2.:sp.g>.5?4.:sp.b>.5?6.:0.;
+vec4 g0=texture(uTA,vec3(w*(ty==4.?.052:ty==0.?.060:.105),ty)),g1=texture(uTA,vec3(wr*(ty==0.?.0125:.0165),ty)),g=mix(g0,g1,.28+.42*far);
+vec3 tc=ty==0.?mix(vec3(.80,.82,.90),vec3(1.16,1.13,1.08),smoothstep(.3,.7,mac)):ty==2.?mix(vec3(.80,.66,.70),vec3(1.12,1.04,.90),smoothstep(.3,.68,mac)):ty==4.?mix(vec3(.84,.92,1.),vec3(1.04,1.03,1.),smoothstep(.3,.66,mac)):mix(vec3(1.50,.74,1.18),vec3(.62,1.28,1.16),smoothstep(.36,.62,mac));
+vec3 col=g.rgb*tc*(.74+.52*cav)*(.80+.55*smoothstep(.04,.30,lumi(g1.rgb))*step(ty,5.)+.35*step(5.,ty));float gl=(1.-g.a)*(1.-far*.35);
+float rw=SS(.845,.735,slope+(cav-.5)*.10);
+if(rw>.004){vec2 k=ty==2.?vec2(.052,.075):vec2(.070);vec4 r0=texture(uTA,vec3(sd*k,ty+1.)),r1=texture(uTA,vec3(sd*k*.21+.31,ty+1.));vec4 r=mix(r0,r1,.30+.45*far);r.rgb*=(.50+lumi(r1.rgb)*(ty==0.?3.2:ty==2.?2.6:ty==4.?1.05:4.2))*(.62+.76*cav);
+ float hb=smoothstep(.30,.70,rw+(lumi(r0.rgb)-lumi(r1.rgb))*.9);col=mix(col,r.rgb,hb);gl=mix(gl,(1.-r.a)*.9,hb);}
+/* reflet de la mer de nébuleuse au pied des falaises */
+float bas=smoothstep(34.,-24.,P.y);col=mix(col,col*vec3(.70,.52,1.25),bas*.8);totalEmissiveRadiance+=vec3(.075,.030,.165)*bas*bas*(.7+.6*cav);
+if(ty>3.5)totalEmissiveRadiance+=(ty>5.5?mix(vec3(.05,.62,.70),vec3(.42,.16,.85),smoothstep(.40,.60,mac)):vec3(.02,.13,.20))*gl*(ty>5.5?1.05:.55);
+/* routes au loin (sous les rubans de route) : piste sombre et lisérés lumineux */
+{float k=smoothstep(45.,130.,dist),r=smoothstep(.35,.65,lm.b);col=mix(col,vec3(.045,.050,.066),r*k);totalEmissiveRadiance+=vec3(.02,.16,.24)*r*k*(1.-r*.75)*2.;col=mix(col,col*.75,smoothstep(.35,.65,lm.a)*k*.9);}
+diffuseColor.rgb=col;
+#ifdef HQ
+{float nk=1.-smoothstep(30.,95.,dist);if(nk>.01){vec3 a=texture(uNA,vec3(w*(ty==4.?.052:ty==0.?.060:.105),ty)).xyz*2.-1.;vec2 b=texture(uNA,vec3(sd*(ty==2.?vec2(.052,.075):vec2(.070)),ty+1.)).xy*2.-1.;
+ vec3 dn=vec3(a.x,0.,-a.y)*(1.-rw)*.85;vec3 tx=an.x>an.z?vec3(0.,0.,1.):vec3(1.,0.,0.);dn+=(tx*b.x+vec3(0.,1.,0.)*b.y)*rw;wn=normalize(wn+dn*nk);}}
+#endif
+if(sp.a>.5||dansTunnel(P))discard;
+}`;
 
 export function buildTerrain({renderer,scene,hts,gmask,spl,N,texSize=1024,normalSize=2048}){
   const n1=N+1,CELL=WORLD/N,half=WORLD/2;
@@ -48,31 +77,33 @@ float dh(vec2 w,vec2 dn,float sl,float h,vec4 s){
   float snow=(fbm(vec2(w.x*.05+w.y*.02,w.y*.012))-.5)*1.7+(fbm(w*.16)-.5)*.35;
   float d=mix(soft,rock,st);d=mix(d,mix(snow,rock,st*.75),s.b);return d*(1.-smoothstep(.0,.55,s.r)*.92);}
 void main(){vec2 w=(vUv-.5)*${WORLD.toFixed(1)};vec4 g=gr(vUv);vec3 n=vec3(g.x,0.,g.y);n.y=sqrt(max(1.-dot(n.xz,n.xz),.02));float sl=1.-n.y;
-  vec2 dn=n.xz/max(length(n.xz),1e-3);vec4 s=texture2D(spl,vUv*(G-1.)/G+.5/G);const float e=1.2;
+  vec2 dn=n.xz/max(length(n.xz),1e-3);vec4 s=texture2D(spl,vUv*(G-1.)/G+.5/G);${CARTE===1?'s=vec4(0.,0.,s.g,s.r);':''}const float e=1.2;
   float h0=dh(w,dn,sl,g.z,s),hx=dh(w+vec2(e,0.),dn,sl,g.z-n.x/n.y*e,s),hz=dh(w+vec2(0.,e),dn,sl,g.z-n.z/n.y*e,s);
   float av=dh(w+vec2(7.,3.),dn,sl,g.z,s)+dh(w-vec2(5.,7.),dn,sl,g.z,s);
   vec3 m=normalize(vec3(n.x/n.y-(hx-h0)/e*.62,1.,n.z/n.y-(hz-h0)/e*.62));
   gl_FragColor=vec4(m.xz*.5+.5,clamp(.5+(h0-av*.5)*.28,0.,1.),fbm(w*.0062)*.62+fbm(w*.034)*.38);}`});
   {const sc=new THREE.Scene(),q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),qm);q.frustumCulled=false;sc.add(q);renderer.setRenderTarget(rt);renderer.render(sc,new THREE.OrthographicCamera(-1,1,1,-1,0,1));renderer.setRenderTarget(null);qm.dispose()}
 
-  const D='assets/gfx/',names=['t0_herbe','t1_foret','t2_roche','t3_terre','t4_sable','t5_neige','t6_desert','t7_canyon'];
+  const D='assets/gfx/',names=CARTE===1?[0,1,2,3,4,5,6,7].map(i=>'e'+i):['t0_herbe','t1_foret','t2_roche','t3_terre','t4_sable','t5_neige','t6_desert','t7_canyon'];
   const tA=texArray(renderer,names.map(n=>D+n+'.webp'),texSize,true);
-  const U={uTA:{value:tA},uNA:{value:null},uTN:{value:rt.texture},uSp:{value:splT}};
+  const U={uTA:{value:tA},uNA:{value:null},uTN:{value:rt.texture},uSp:{value:splT},uTu:{value:Array.from({length:16},()=>new THREE.Vector4(0,-9e3,0,0))}};
   const mat=new THREE.MeshLambertMaterial({});mat.defines={WLM:1};
-  hook(mat,'terrain10',sh=>{Object.assign(sh.uniforms,U);
+  hook(mat,'terrain10'+CARTE,sh=>{Object.assign(sh.uniforms,U);
     sh.vertexShader=rep(sh.vertexShader,'#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);');
     sh.fragmentShader=rep(sh.fragmentShader,'void main() {',`
 precision highp sampler2DArray;uniform sampler2DArray uTA;uniform sampler2D uTN,uSp;
 #ifdef HQ
 uniform sampler2DArray uNA;
 #endif
+${CARTE?TUNNEL:''}
 vec3 T(vec2 u,float l){return texture(uTA,vec3(u,l)).rgb;}
 float SS(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}
 float lumi(vec3 c){return dot(c,vec3(.3,.59,.11));}
 vec3 wn;
 void main() {`);
-    sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`
+    sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',CARTE===1?SOL_ESPACE(N,n1):`
 {vec3 P=vWPos;vec2 u0=P.xz*${(1/WORLD).toFixed(8)}+.5;vec4 tn=texture2D(uTN,u0);vec4 sp=texture2D(uSp,u0*${(N/n1).toFixed(6)}+${(.5/n1).toFixed(7)});vec4 lm=texture2D(uLM,u0);
+${CARTE===2?'if(sp.a>.5||dansTunnel(P))discard;sp.a=0.;':''}
 wn.xz=tn.rg*2.-1.;wn.y=sqrt(max(1.-dot(wn.xz,wn.xz),.01));
 float dist=length(P-uCam),far=smoothstep(14.,130.,dist),cav=tn.b,mac=tn.a;
 vec2 w=vec2(P.x,-P.z),wr=vec2(w.x*.81-w.y*.59,w.x*.59+w.y*.81);
@@ -130,6 +161,6 @@ diffuseColor.rgb=col;
     update(cam){const near=api.q===0?95:api.q===1?150:230,mid=api.q===0?430:api.q===1?620:900;
       for(const c of chunks){const dx=Math.max(Math.abs(cam.x-c.cx)-c.r,0),dz=Math.max(Math.abs(cam.z-c.cz)-c.r,0),d=Math.hypot(dx,dz);const l=d<near?0:d<mid?1:2;if(l!==c.lv){c.lv=l;c.m.geometry=c.geos[l]}}},
     full(){for(const c of chunks){c.lv=0;c.m.geometry=c.geos[0]}},
-    setQuality(q){api.q=q;const hq=q>0,an=Math.min(hq?4:2,renderer.capabilities.getMaxAnisotropy());if(tA.anisotropy!==an){tA.anisotropy=an;const gl=renderer.getContext(),h=renderer.properties.get(tA).__webglTexture,e=gl.getExtension('EXT_texture_filter_anisotropic');if(h&&e){renderer.state.activeTexture(gl.TEXTURE0);renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY,h);gl.texParameterf(gl.TEXTURE_2D_ARRAY,e.TEXTURE_MAX_ANISOTROPY_EXT,an);renderer.state.unbindTexture()}}if(hq&&!U.uNA.value){U.uNA.value=texArray(renderer,[0,1,2,3,4,5,6,7].map(i=>D+'n'+i+'.jpg'),512,false)}
+    setQuality(q){api.q=q;const hq=q>0,an=Math.min(hq?4:2,renderer.capabilities.getMaxAnisotropy());if(tA.anisotropy!==an){tA.anisotropy=an;const gl=renderer.getContext(),h=renderer.properties.get(tA).__webglTexture,e=gl.getExtension('EXT_texture_filter_anisotropic');if(h&&e){renderer.state.activeTexture(gl.TEXTURE0);renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY,h);gl.texParameterf(gl.TEXTURE_2D_ARRAY,e.TEXTURE_MAX_ANISOTROPY_EXT,an);renderer.state.unbindTexture()}}if(hq&&!U.uNA.value){U.uNA.value=texArray(renderer,[0,1,2,3,4,5,6,7].map(i=>D+(CARTE===1?'en':'n')+i+'.jpg'),512,false)}
       if(!!mat.defines.HQ!==hq){if(hq)mat.defines.HQ=1;else delete mat.defines.HQ;mat.needsUpdate=true}}};
   return api}

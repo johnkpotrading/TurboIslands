@@ -3,7 +3,7 @@
    portails magiques, cascades, cristaux, grand anneau, ponts, arène du Knockout.
    ========================================================================== */
 import * as THREE from 'three';
-import {GU,hook,rep,GLSL_BUMP,GLSL_SKY,GLSL_FOG} from './core.js';
+import {GU,hook,rep,GLSL_BUMP,GLSL_SKY,GLSL_FOG,CARTE} from './core.js';
 import {SB} from './struct.js';
 const T2=Math.PI*2,lerp=(a,b,t)=>a+(b-a)*t,TME='\n#include <tonemapping_fragment>\n#include <encodings_fragment>\n';
 const h1=(x,s=0)=>{const v=Math.sin(x*127.1+s*311.7)*43758.5453;return v-Math.floor(v)};
@@ -14,13 +14,13 @@ const n2=(x,y,s)=>{const j=Math.floor(y),f=y-j,u=f*f*(3-2*f);return lerp(n1(x+j*
 export function isleMat(TU){const m=new THREE.MeshLambertMaterial({});m.defines={VBAKE:1};return hook(m,'ile',sh=>{Object.assign(sh.uniforms,{uTA:TU.uTA,uTN:TU.uTN});
   sh.vertexShader=rep(sh.vertexShader,'#include <common>','#include <common>\nattribute vec4 bake;attribute float aE;varying vec2 vBake;varying vec3 vWn;varying float vE;');sh.vertexShader=rep(sh.vertexShader,'#include <begin_vertex>','#include <begin_vertex>\nvBake=bake.xy;vE=aE;vWn=normalize(mat3(modelMatrix)*objectNormal);');
   sh.fragmentShader=rep(sh.fragmentShader,'void main() {',`precision highp sampler2DArray;uniform sampler2DArray uTA;uniform sampler2D uTN;varying vec3 vWn;varying float vE;float iH;${GLSL_BUMP}
-vec3 T(vec2 u,float l){return texture(uTA,vec3(u,l)).rgb;}
+vec3 T(vec2 u,float l){return texture(uTA,vec3(u,${CARTE===1?'l==2.?1.:l==3.?7.:0.':'l'})).rgb;}
 void main() {`);
   sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`{vec3 N=normalize(vWn),P=vWPos;vec3 a=pow(abs(N),vec3(5.));a/=a.x+a.y+a.z;float d=distance(uCam,P),far=smoothstep(30.,160.,d);
  float mac=texture2D(uTN,(P.xz+P.y*.7)*.004).a;vec3 r=vec3(0.);if(a.x>.06)r+=T(P.zy*.085,2.)*a.x;if(a.z>.06)r+=T(P.xy*.085,2.)*a.z;if(a.y>.06)r+=T(P.xz*.085,2.)*a.y;vec3 r2=T(vec2(P.x+P.z,P.y)*.017+.3,2.);iH=dot(r,vec3(1.8));
  r*=.55+dot(r2,vec3(.33))*2.4;r*=mix(vec3(1.05,.98,.88),vec3(.92,1.,1.06),mac);
  vec3 dt=T(vec2(P.x+P.z,P.y*1.2)*.16,3.);float dk=smoothstep(4.6,1.2,vE+(mac-.5)*5.+(iH-.5)*1.5);r=mix(r,dt*.85,dk*step(0.,vE));
- vec3 g0=T(P.xz*.17,0.),g=mix(g0,g0*.35+T(P.xz*.021,0.)*.65,far)*mix(vec3(.60,.76,.66),vec3(1.00,.95,.62),smoothstep(.3,.68,mac));
+ vec3 g0=T(P.xz*.17,0.),g=mix(g0,g0*.35+T(P.xz*.021,0.)*.65,far)*${CARTE===1?'mix(vec3(.9,.9,1.05),vec3(1.15,1.1,1.05),smoothstep(.3,.68,mac))':'mix(vec3(.60,.76,.66),vec3(1.00,.95,.62),smoothstep(.3,.68,mac))'};
  float gk=smoothstep(.42,.72,N.y+(iH-.5)*.5+(mac-.5)*.5);float vine=smoothstep(.62,.78,mac+(iH-.5)*.4)*smoothstep(15.,2.,vE)*.8;vec3 c=mix(r,g*vec3(.75,.85,.7),max(gk,vine*(1.-gk)));diffuseColor.rgb=c;}`);
   sh.fragmentShader=rep(sh.fragmentShader,'#include <normal_fragment_maps>','normal=bumpN(-vViewPosition,normal,iH,.05);')})}
 
@@ -49,14 +49,14 @@ export function ribbonFall(pts,side,w0,w1){const P=[],U=[],Tt=[],I=[];let len=0;
 export function beamMat(col){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{...GU,uC:{value:col}},
   vertexShader:'varying vec3 vP,vN;varying vec2 vU;void main(){vU=uv;vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:`uniform float uTime;uniform vec3 uC,uCam;varying vec3 vP,vN;varying vec2 vU;
-void main(){vec3 V=normalize(uCam-vP);vec2 h=normalize(V.xz+1e-5),n=normalize(vN.xz);float f=abs(dot(h,n));float core=pow(f,3.);float a=vU.x*6.28318;float y=vP.y*.09;
- float s=.55+.45*sin(a*3.+y*2.2-uTime*2.4)*sin(a*5.-y*1.4-uTime*1.7);float bnd=pow(.5+.5*sin(y*7.-uTime*5.),12.);float e=smoothstep(0.,.03,vU.y)*(1.-smoothstep(.55,1.,vU.y));gl_FragColor=vec4(uC*core*(.07+.09*s+.20*bnd*core)*e*(1.-smoothstep(500.,1500.,distance(uCam,vP))*.6),1.);${TME}}`})}
+void main(){vec3 V=normalize(uCam-vP);vec2 h=normalize(V.xz+1e-5),n=normalize(vN.xz);float f=abs(dot(h,n));float core=pow(max(f,0.),3.);float a=vU.x*6.28318;float y=vP.y*.09;
+ float s=.55+.45*sin(a*3.+y*2.2-uTime*2.4)*sin(a*5.-y*1.4-uTime*1.7);float bnd=pow(max(.5+.5*sin(y*7.-uTime*5.),0.),12.);float e=smoothstep(0.,.03,vU.y)*(1.-smoothstep(.55,1.,vU.y));gl_FragColor=vec4(uC*core*(.07+.09*s+.20*bnd*core)*e*(1.-smoothstep(500.,1500.,distance(uCam,vP))*.6),1.);${TME}}`})}
 
 /* cristaux : cœur lumineux, facettes brillantes */
 export function crystalMat(){return new THREE.ShaderMaterial({uniforms:{...GU},vertexShader:'attribute vec3 color;varying vec3 vC,vN,vP,vL;void main(){vC=color;vL=position;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:`uniform vec3 uCam,uSunD;uniform float uTime;varying vec3 vC,vN,vP,vL;${GLSL_SKY}${GLSL_FOG.replace('uniform vec3 uFogC,uFogS,uSunD,uCam;','uniform vec3 uFogC,uFogS;')}
-void main(){vec3 N=normalize(vN),V=normalize(uCam-vP);float nv=max(dot(N,V),0.),F=.08+.92*pow(1.-nv,4.);vec3 q=vL*2.1+N*.4;float in1=.5+.5*sin(q.x*1.7+q.y*2.3+V.x*3.)*sin(q.z*2.1-q.y*1.3+V.z*3.);float vein=smoothstep(.09,.0,abs(sin(q.y*1.6+q.x*1.1+V.y*2.)*.5+.1));
- vec3 c=vC*(.16+.55*in1*in1+.5*pow(nv,3.))+vC*vein*.35+vC*(.10+.06*sin(uTime*1.7+vP.x));vec3 R=reflect(-V,N);c+=skyAt(vec3(R.x,abs(R.y),R.z),1.)*F*.6+vec3(3.,2.7,2.3)*pow(max(dot(R,uSunD),0.),90.);gl_FragColor=vec4(worldFog(c,vP),1.);${TME}}`})}
+void main(){vec3 N=normalize(vN),V=normalize(uCam-vP);float nv=clamp(dot(N,V),0.,1.),F=.08+.92*pow(max(1.-nv,0.),4.);vec3 q=vL*2.1+N*.4;float in1=.5+.5*sin(q.x*1.7+q.y*2.3+V.x*3.)*sin(q.z*2.1-q.y*1.3+V.z*3.);float vein=smoothstep(.09,.0,abs(sin(q.y*1.6+q.x*1.1+V.y*2.)*.5+.1));
+ vec3 c=vC*(.16+.55*in1*in1+.5*pow(max(nv,0.),3.))+vC*vein*.35+vC*(.10+.06*sin(uTime*1.7+vP.x));vec3 R=reflect(-V,N);c+=skyAt(vec3(R.x,abs(R.y),R.z),1.)*F*.6+vec3(3.,2.7,2.3)*pow(max(dot(R,uSunD),0.),90.);gl_FragColor=vec4(worldFog(c,vP),1.);${TME}}`})}
 /* un cristal hexagonal pointu ajouté dans des tableaux partagés */
 export class Crystals{constructor(){this.P=[];this.N=[];this.C=[]}
   add(x,y,z,r,h,col,tx=0,tz=0,rot=0){const c=new THREE.Color(col),M=new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(tx,rot,tz)),new THREE.Vector3(1,1,1)),v=(a,k,yy)=>new THREE.Vector3(Math.cos(a)*k,yy,Math.sin(a)*k).applyMatrix4(M),tri=(a,b,d)=>{const n=b.clone().sub(a).cross(d.clone().sub(a)).normalize();for(const p of [a,b,d]){this.P.push(p.x,p.y,p.z);this.N.push(n.x,n.y,n.z);this.C.push(c.r,c.g,c.b)}};
@@ -125,7 +125,7 @@ void main() {`);
  float lr=LN(r-${(A.R-4.35).toFixed(2)},.12,a)+LN(r-${(A.hole+3.35).toFixed(2)},.12,a);totalEmissiveRadiance+=mix(vec3(.10,1.5,1.9),vec3(1.9,.2,1.6),step(r,40.))*lr;c*=1.-min(lr,1.);
  /* inscription */
  vec2 u=vec2(p.x/74.+.5,(-p.y-${(A.R*.6).toFixed(1)})/18.+.5);if(p.y>0.)u=vec2(-p.x/74.+.5,(p.y-${(A.R*.6).toFixed(1)})/18.+.5);if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){vec2 t=texture2D(uLg,u).ra;c=mix(c,vec3(.02),t.y*.75);c=mix(c,vec3(.86)*(.85+.2*g.r)*mix(.75,1.,wear),t.x);}
- vec3 V=normalize(uCam-vWPos);float cs=max(V.y,0.);vec3 R=reflect(-V,normalize(vec3((g2.b-.5)*.05,1.,(g2.r-.5)*.05)));kS=skyAt(R,3.)*(.035+.965*pow(1.-cs,5.))*.26*(1.-jt*.6)+vec3(3.2,2.7,2.1)*pow(max(dot(R,uSunD),0.),70.)*.30;diffuseColor.rgb=c;}`);
+ vec3 V=normalize(uCam-vWPos);float cs=max(V.y,0.);vec3 R=reflect(-V,normalize(vec3((g2.b-.5)*.05,1.,(g2.r-.5)*.05)));kS=skyAt(R,3.)*(.035+.965*pow(max(1.-cs,0.),5.))*.26*(1.-jt*.6)+vec3(3.2,2.7,2.1)*pow(max(dot(R,uSunD),0.),70.)*.30;diffuseColor.rgb=c;}`);
    sh.fragmentShader=rep(sh.fragmentShader,'#include <aomap_fragment>','reflectedLight.directDiffuse+=kS*mix(.55,1.,gSunV);')})}
 export function koHull(sb,A){const R=A.R,H=A.hole,L=(p,l,c,o,ex={})=>{sb.m(l,c,o);sb.lathe(0,0,0,p,ex.seg||80,{sm:false,...ex})};
   /* tranche extérieure, coque étagée, puits central */
@@ -138,4 +138,4 @@ export function koHull(sb,A){const R=A.R,H=A.hole,L=(p,l,c,o,ex={})=>{sb.m(l,c,o
 export function vortexMat(){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{...GU},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`uniform float uTime;varying vec2 vUv;float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 void main(){vec2 p=vUv*2.-1.;float r=length(p);if(r>1.)discard;float a=atan(p.y,p.x)+3.2/(r+.25)+uTime*1.3;vec2 q=vec2(cos(a),sin(a))*r*4.;float f=n(q)*.6+n(q*2.4+uTime*.5)*.4;vec3 c=mix(vec3(.30,.02,.55),vec3(1.2,.30,1.5),smoothstep(.35,.85,f))*smoothstep(.3,.9,f);c+=vec3(.9,.6,1.4)*exp(-r*r*9.);gl_FragColor=vec4(c*smoothstep(1.,.75,r),1.);${TME}}`})}
-export function flameMat(){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{...GU},vertexShader:'varying vec2 vU;varying vec3 vN,vP;void main(){vU=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',fragmentShader:`uniform float uTime;uniform vec3 uCam;varying vec2 vU;varying vec3 vN,vP;void main(){float f=abs(dot(normalize(uCam-vP),normalize(vN)));float v=vU.y;float w=.75+.25*sin(uTime*31.+v*20.)*sin(uTime*17.);gl_FragColor=vec4(mix(vec3(.05,.25,1.),vec3(.7,.95,1.2),v*v*f)*pow(f,2.)*v*v*w*1.3,1.);${TME}}`})}
+export function flameMat(){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{...GU},vertexShader:'varying vec2 vU;varying vec3 vN,vP;void main(){vU=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',fragmentShader:`uniform float uTime;uniform vec3 uCam;varying vec2 vU;varying vec3 vN,vP;void main(){float f=abs(dot(normalize(uCam-vP),normalize(vN)));float v=vU.y;float w=.75+.25*sin(uTime*31.+v*20.)*sin(uTime*17.);gl_FragColor=vec4(mix(vec3(.05,.25,1.),vec3(.7,.95,1.2),v*v*f)*pow(max(f,0.),2.)*v*v*w*1.3,1.);${TME}}`})}

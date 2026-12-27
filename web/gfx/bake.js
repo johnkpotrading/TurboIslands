@@ -26,7 +26,7 @@ export function bakeLight({renderer,scene,terra,N,size=2048,tiles=4,shadowSize=2
   /* masque des routes vu de dessus */
   const road=new THREE.WebGLRenderTarget(size,size,{depthBuffer:false});
   {const rs=new THREE.Scene(),rc=new THREE.OrthographicCamera(-half,half,half,-half,1,2000);rc.position.set(0,1000,0);rc.up.set(0,0,-1);rc.lookAt(0,0,0);rc.updateMatrixWorld();
-    const mA=new THREE.ShaderMaterial({side:THREE.DoubleSide,toneMapped:false,vertexShader:'attribute vec4 aR;varying vec4 vR;void main(){vR=aR;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec4 vR;void main(){if(vR.w<2.5&&abs(vR.x)>vR.z)discard;gl_FragColor=vec4(vR.w>.5&&vR.w<1.5?0.:1.,vR.w>.5&&vR.w<1.5?1.:0.,0.,1.);}'});
+    const mA=new THREE.ShaderMaterial({side:THREE.DoubleSide,toneMapped:false,vertexShader:'attribute vec4 aR;varying vec4 vR;void main(){vR=aR;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec4 vR;void main(){if((vR.w<2.5||vR.w>4.5)&&abs(vR.x)>vR.z)discard;gl_FragColor=vec4(vR.w>.5&&vR.w<1.5?0.:1.,vR.w>.5&&vR.w<1.5?1.:0.,0.,1.);}'});
     for(const m of roads){const c=new THREE.Mesh(m.geometry,mA);c.matrixAutoUpdate=false;c.matrix.copy(m.matrixWorld);c.frustumCulled=false;rs.add(c)}
     renderer.setRenderTarget(road);renderer.setClearColor(0x000000,1);renderer.clear();if(roads.length)renderer.render(rs,rc);mA.dispose()}
   /* ----- sommets des constructions : position et normale rangées dans deux images ----- */

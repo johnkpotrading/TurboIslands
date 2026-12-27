@@ -41,7 +41,7 @@ void main() {`);
 const HEX=`vec4 hexC(vec2 p){const vec2 s=vec2(1.,1.7320508);vec4 h=floor(vec4(p,p-vec2(.5,1.))/s.xyxy)+.5;vec4 q=vec4(p-h.xy*s,p-(h.zw+.5)*s);return dot(q.xy,q.xy)<dot(q.zw,q.zw)?vec4(q.xy,h.xy):vec4(q.zw,h.zw+.5);}
 float hexD(vec2 p){p=abs(p);return max(dot(p,vec2(.5,.8660254)),p.x);}
 float hhh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}`;
-export function wallMat(SU,TEAM){const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});m.defines={VBAKE:1};
+export function wallMat(SU,TEAM,top=10.21){const m=new THREE.MeshLambertMaterial({side:THREE.DoubleSide});m.defines={VBAKE:1};
   return hook(m,'paroi',sh=>{Object.assign(sh.uniforms,SU,{uT0:{value:TEAM[0]},uT1:{value:TEAM[1]}});
     sh.vertexShader=rep(sh.vertexShader,'#include <common>','#include <common>\nattribute vec3 aW;attribute vec4 bake;varying vec3 vW;varying vec2 vBake;varying vec3 vWn;');sh.vertexShader=rep(sh.vertexShader,'#include <begin_vertex>','#include <begin_vertex>\nvW=aW;vBake=bake.xy;vWn=normalize(mat3(modelMatrix)*objectNormal);');
     sh.fragmentShader=rep(sh.fragmentShader,'void main() {',`uniform sampler2D uGr;uniform vec3 uT0,uT1;varying vec3 vW;varying vec3 vWn;vec3 wS;
@@ -54,10 +54,10 @@ void main() {`);
  vec3 c=mix(vec3(.030,.034,.045),vec3(.050,.057,.074),r)*(.8+.4*g.r);c=mix(c*.35,c,mix(1.,gr,dt));c+=vec3(.05,.06,.075)*(1.-smoothstep(.0,.05,abs(hd-.075)))*dt*.5;
  /* montants métalliques tous les 8 m */
  float su=abs(fract(u/8.)-.5)*8.;float seam=smoothstep(.22-a,.22+a,su)*0.+1.-smoothstep(.16-a,.16+a,abs(su-4.));c=mix(c,vec3(.20,.215,.235)*(.85+.3*g.b),seam);float bolt=LN(length(vec2(abs(su-4.)-.09,fract(v/.8)*.8-.4)),.02,a)*dt;c*=1.-bolt*.6;
- float top=${'10.2100'};float led=LN(v-.34,.045,a)+LN(v-top+.22,.055,a);float band=LN(v-top+.22,.32,a);c=mix(c,vec3(.02,.022,.027),band*.85);
+ float top=${top.toFixed(4)};float led=LN(v-.34,.045,a)+LN(v-top+.22,.055,a);float band=LN(v-top+.22,.32,a);c=mix(c,vec3(.02,.022,.027),band*.85);
  float pulse=.75+.25*sin(uTime*1.6+u*.12);float cell=step(.935,r)*smoothstep(2.5,8.5,v)*gr;
  totalEmissiveRadiance+=tm*(led*2.4+cell*.55*pulse*dt+exp(-abs(v-.34)*5.)*.10+exp(-abs(v-top+.22)*4.)*.12);
- vec3 V=normalize(uCam-vWPos),N=normalize(vWn);if(dot(N,V)<0.)N=-N;float F=.05+.95*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);wS=mix(vec3(.05,.09,.04),skyAt(R,3.5)*.55,smoothstep(-.05,.18,R.y))*F*(.55+.45*gr);
+ vec3 V=normalize(uCam-vWPos),N=normalize(vWn);if(dot(N,V)<0.)N=-N;float F=.05+.95*pow(max(1.-max(dot(N,V),0.),0.),5.);vec3 R=reflect(-V,N);wS=mix(vec3(.05,.09,.04),skyAt(R,3.5)*.55,smoothstep(-.05,.18,R.y))*F*(.55+.45*gr);
  diffuseColor.rgb=c;}`);
     sh.fragmentShader=rep(sh.fragmentShader,'#include <aomap_fragment>','{vec3 V=normalize(uCam-vWPos),N=normalize(vWn);if(dot(N,V)<0.)N=-N;reflectedLight.directDiffuse+=wS*mix(.4,1.,gAO)+vec3(3.2,2.7,2.1)*pow(max(dot(reflect(-V,N),uSunD),0.),180.)*.35*gSunV;}')})}
 export function glassMat(TEAM){return new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{...GU,uT0:{value:TEAM[0]},uT1:{value:TEAM[1]}},
@@ -65,7 +65,7 @@ export function glassMat(TEAM){return new THREE.ShaderMaterial({transparent:true
   fragmentShader:`precision highp float;uniform vec3 uT0,uT1,uCam,uSunD;uniform float uTime;varying vec3 vW,vP,vN;
 ${HEX}${GLSL_SKY}
 void main(){float u=vW.x,v=vW.y;vec3 tm=vW.z<.5?uT0:uT1;float a=max(fwidth(u),fwidth(v))*.9+.002,dist=distance(uCam,vP),dt=1.-smoothstep(18.,75.,dist);vec3 V=normalize(uCam-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;
- float F=.03+.97*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);vec3 sk=skyAt(R,1.5)*.55;
+ float F=.03+.97*pow(max(1.-max(dot(N,V),0.),0.),5.);vec3 R=reflect(-V,N);vec3 sk=skyAt(R,1.5)*.55;
  vec4 h=hexC(vec2(u,v)/1.85);float hd=.5-hexD(h.xy);float ln=1.-smoothstep(.010,.010+a*.6,hd);float tp=smoothstep(9.,12.5,v),bt=smoothstep(2.2,0.,v);
  float al=F*.75+.035;vec3 c=mix(vec3(.55,.75,.90)*.5,sk,clamp(F*1.6,0.,1.));float g=ln*dt*(.16+.28*max(tp,bt));c=mix(c,tm*1.3+.15,clamp(g*2.2,0.,1.));al=max(al,g);al+=(tp*tp+bt*bt)*.05;
  float sp=pow(max(dot(R,uSunD),0.),700.);c+=vec3(3.,2.6,2.)*sp;al=min(al+sp,.85);gl_FragColor=vec4(c,al);
@@ -92,7 +92,7 @@ void main(){vec3 tm=vW.z<.5?uT0:uT1;float H=1.9;vec2 uv=vec2((vW.x+uTime*2.2)/(H
 }`})}
 
 /* bande de surface avec coordonnées (u m, v m, équipe) */
-class Band{constructor(){this.P=[];this.N=[];this.W=[];this.I=[]}
+export class Band{constructor(){this.P=[];this.N=[];this.W=[];this.I=[]}
   strip(A,B,uA,vA,vB,team,flip=false){const b=this.P.length/3,n=A.length;for(let i=0;i<n;i++){const i0=Math.max(i-1,0),i1=Math.min(i+1,n-1),t=[A[i1][0]-A[i0][0],A[i1][1]-A[i0][1],A[i1][2]-A[i0][2]],w=[B[i][0]-A[i][0],B[i][1]-A[i][1],B[i][2]-A[i][2]];let N=[t[1]*w[2]-t[2]*w[1],t[2]*w[0]-t[0]*w[2],t[0]*w[1]-t[1]*w[0]];const l=(Math.hypot(...N)||1)*(flip?-1:1);N=N.map(v=>v/l);
       this.P.push(...A[i],...B[i]);this.N.push(...N,...N);this.W.push(uA[i],vA,team,uA[i],vB,team)}
     for(let i=0;i<n-1;i++){const p=b+i*2;if(flip)this.I.push(p,p+1,p+3,p,p+3,p+2);else this.I.push(p,p+3,p+1,p,p+2,p+3)}}

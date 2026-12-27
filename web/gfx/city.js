@@ -101,6 +101,7 @@ const WALLS=[['enduit','#e6e3dc'],['brique','#74463a'],['metal','#d9dde0'],['met
 const GF=[4.4,4.6,6.4,5.2,4.3,4.4,4.4],FH=[3.3,3.55,3.75,3.6,3.5,3.4,3.5];
 
 /* un immeuble : b={x0,x1,z0,z1,y,h,st,seed} */
+export {row,shops,cornice};
 export function building(b,lod,sign){const sb=new SB(),{x0,x1,z0,z1,y,h,st}=b,W=x1-x0,D=z1-z0,R=rng(b.seed*7919+13),o={H:h,gf:Math.min(GF[st],h*.55),seed:b.seed,wall:WALLS[st],id:b.seed*40,sign:lod?null:sign};if(st===4||st===0||st===1){const v=.9+R()*.2,c=new THREE.Color(WALLS[st][1]).multiplyScalar(v);o.wall=[WALLS[st][0],'#'+c.getHexString()]}
   o.fl=Math.max(1,Math.round((h-o.gf)/FH[st]));
   const S=[[[x0,y,z1],[1,0,0],[0,0,1],W],[[x1,y,z1],[0,0,-1],[1,0,0],D],[[x1,y,z0],[-1,0,0],[0,0,-1],W],[[x0,y,z0],[0,0,1],[-1,0,0],D]];

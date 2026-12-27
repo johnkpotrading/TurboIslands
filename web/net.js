@@ -43,9 +43,9 @@
       p.on('disconnected',()=>{try{p.reconnect()}catch(e){}});
     }
     window.__tcnet=st;
-    setInterval(()=>{if(st.isRelay)broadcast()},66);
+    const i1=setInterval(()=>{if(st.isRelay)broadcast()},66);
     /* battement de cœur : on détecte un joueur ou un relais disparu sans attendre le navigateur */
-    setInterval(()=>{const now=Date.now();
+    const i2=setInterval(()=>{const now=Date.now();
       if(st.isRelay){let ch=false;for(const id of Object.keys(st.states))if(now-(st.seen[id]||0)>10000){delete st.states[id];const c=st.clients.get(id);if(c)try{c.close()}catch(e){}st.clients.delete(id);ch=true}if(ch)diff()}
       else if(st.conn&&st.conn.open&&now-st.lastRx>8000){st.states={};diff();cleanup();retry(200+Math.random()*900)}},1000);
     start();
@@ -54,7 +54,7 @@
       presence(o){st.mine=o;if(!st.isRelay&&st.conn&&st.conn.open&&o&&o.g)try{st.conn.send({t:'p',g:o.g})}catch(e){}return Promise.resolve()},
       onPeers(cb,err){st.peersCb=cb;st.peersErr=err},
       onConnection(cb,err){st.connCb=cb;st.connErr=err},
-      leave(){st.dead=true;cleanup()}
+      leave(){st.dead=true;clearInterval(i1);clearInterval(i2);clearTimeout(st.retryT);cleanup()}
     };
   }
   window.TCNet={join:code=>makeRoom(String(code).toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,40)||'famille')};

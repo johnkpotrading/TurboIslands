@@ -3,9 +3,36 @@
    scintillement du soleil. Un seul matériau léger, valable pour tous les appareils.
    ========================================================================== */
 import * as THREE from 'three';
-import {GU,SEA,WORLD,GLSL_FOG,GLSL_TM} from './core.js';
+import {GU,SEA,WORLD,GLSL_FOG,GLSL_TM,CARTE} from './core.js';
 
-export function buildWater({scene,grid,N,normalTex,skyTex,lakes}){
+/* mer de nébuleuse : nuages lumineux en profondeur, étoiles, brume claire autour des mondes */
+function buildNebuleuse({scene,grid,N,spl}){const m=new THREE.ShaderMaterial({fog:false,toneMapped:true,uniforms:{...GU,tG:{value:grid},tS:{value:spl}},
+  vertexShader:`varying vec3 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`precision highp float;uniform sampler2D tG,tS;uniform float uTime;varying vec3 vP;
+${GLSL_FOG}
+float h(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fb(vec2 p){float s=0.,a=.5;for(int k=0;k<4;k++){s+=a*n(p);a*=.5;p=mat2(1.6,1.2,-1.2,1.6)*p+13.7;}return s/.94;}
+void main(){vec3 V=vP-uCam;float dist=length(V);V/=dist;float far=smoothstep(250.,2600.,dist);vec2 w=vP.xz;float t=uTime;
+ /* trois couches à des profondeurs différentes : effet de volume */
+ vec2 d=V.xz/max(-V.y,.10);vec2 p0=w*.0032+vec2(t*.0022,-t*.0014),p1=(w+d*70.)*.0052+vec2(-t*.0016,t*.0024),p2=(w+d*190.)*.0095;
+ vec2 q=vec2(fb(p1+3.1),fb(p1*1.1+9.4))-.5;float a=fb(p0+q*1.5),b=fb(p1+q*2.3+5.),c2=fb(p2+q*1.2);
+ vec3 c=vec3(.012,.010,.040);
+ c+=mix(vec3(.02,.10,.42),vec3(.05,.52,.72),smoothstep(.45,.85,b))*smoothstep(.40,.80,b)*.62;
+ c+=mix(vec3(.30,.04,.42),vec3(.95,.28,.52),smoothstep(.50,.88,a))*smoothstep(.44,.82,a)*.66;
+ c+=vec3(1.,.66,.40)*pow(clamp(a*b*1.9-.48,0.,1.),2.)*2.2;c*=1.-.45*smoothstep(.52,.75,c2)*(1.-far);
+ /* étoiles sous les nuages */
+ if(dist<1400.){vec2 s=(w+d*260.)*.055,i=floor(s);float r=h(i);vec2 o=fract(s)-.5-(vec2(h(i+3.),h(i+7.))-.5)*.7;float k=step(.86,r)*exp(-dot(o,o)*mix(260.,70.,h(i+11.)))*(.6+.4*sin(t*2.2+r*90.));c+=vec3(.9,.95,1.)*k*1.6*(1.-smoothstep(.35,.75,a))*(1.-smoothstep(700.,1400.,dist));}
+ /* brume lumineuse au contact des falaises */
+ vec2 gu=(w*${(1/WORLD).toFixed(8)}+.5)*${(N/(N+1)).toFixed(6)}+${(.5/(N+1)).toFixed(7)};float inW=step(abs(gu.x-.5),.5)*step(abs(gu.y-.5),.5);float dp=${(-SEA).toFixed(1)}*-1.-texture2D(tG,gu).b;float bd=inW*(1.-smoothstep(2.,72.,dp))*(1.-smoothstep(.02,.4,texture2D(tS,gu).a));
+ c=mix(c,mix(vec3(.34,.22,.72),vec3(.20,.50,.82),smoothstep(.35,.65,b)),bd*(.42+.34*a));
+ c=mix(c,uFogC,far*.86);gl_FragColor=vec4(c,1.);
+ #include <tonemapping_fragment>
+ #include <encodings_fragment>
+}`});
+  const sea=new THREE.Mesh(new THREE.PlaneGeometry(26000,26000,1,1).rotateX(-Math.PI/2),m);sea.position.y=SEA;sea.renderOrder=7;sea.matrixAutoUpdate=false;sea.updateMatrix();sea.userData.water=true;scene.add(sea);return {sea,lakes:[]}}
+
+export function buildWater({scene,grid,N,normalTex,skyTex,lakes,spl}){if(CARTE===1)return buildNebuleuse({scene,grid,N,spl});
   const mk=(level,lake)=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:false,toneMapped:true,
     uniforms:{...GU,tN:{value:normalTex},tG:{value:grid},tS:{value:skyTex},uLv:{value:level},uLake:{value:lake?1:0}},
     vertexShader:`varying vec3 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
@@ -28,7 +55,7 @@ void main(){vec2 w=vP.xz;vec3 V=uCam-vP;float dist=length(V);V/=dist;
   vec3 absb=exp(-path*vec3(.42,.105,.075));
   vec3 shallow=mix(vec3(.10,.44,.42),vec3(.09,.34,.36),uLake),deep=mix(vec3(.007,.080,.150),vec3(.010,.085,.125),uLake);
   vec3 body=mix(deep,shallow,absb.g*absb.g)*(.55+.75*sunV);
-  float cv=max(dot(N,V),0.);float F=.02+.98*pow(1.-min(cv+.10+.10*far,1.),5.);
+  float cv=clamp(dot(N,V),0.,1.);float F=.02+.98*pow(max(1.-min(cv+.10+.10*far,1.),0.),5.);
   vec3 R=reflect(-V,N);R.y=abs(R.y)+.10+.16*far;R=normalize(R);vec3 sk=skyAt(R,mix(1.5,3.6,far));float sl=dot(sk,vec3(.3,.59,.11));sk=mix(vec3(sl),sk,1.45)*vec3(.34,.45,.56)/(1.+sl*.30);
   vec3 c=mix(body,sk,F);
   vec3 H=normalize(V+uSunD);float sp=pow(max(dot(N,H),0.),mix(520.,170.,far));vec3 Ng=normalize(vec3(nn.x*2.6+n3.x*.22,1.,nn.y*2.6+n3.y*.22));float gl=pow(max(dot(Ng,H),0.),900.);

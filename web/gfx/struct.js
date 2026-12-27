@@ -5,7 +5,9 @@
    lumière précalculée. Peu d'objets à dessiner = fluide, même sur tablette.
    ========================================================================== */
 import * as THREE from 'three';
-import {GU,hook,rep,GLSL_BUMP,GLSL_SKY} from './core.js';
+import {GU,hook,rep,GLSL_BUMP,GLSL_SKY,CARTE} from './core.js';
+/* fenêtres : davantage de pièces éclairées dans les villes de l'espace */
+const LIT=CARTE===1?'.42':'.70',LITC=CARTE===1?'mix(vec3(1.45,1.02,.62),vec3(.55,1.05,1.55),step(.52,r2))':'vec3(1.25,.98,.66)',LITK=CARTE===1?'1.25':'.55';
 import {texArray} from './terrain.js';
 import {SURF_FILES,SURF_AVG,SF} from './surfdata.js';
 export {SF};
@@ -39,12 +41,12 @@ vBake=bake.xy;
 ${GLSL_BUMP}${GLSL_SKY}
 float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 /* pièce vue à travers une vitre : murs, sol, plafond, lampe, rideaux */
-vec3 room(vec2 uv,vec3 d,out float lit){vec2 id=floor(uv),f=fract(uv);float r=hh(id+7.),r2=hh(id*1.7+3.),r3=hh(id*2.3+11.);lit=step(.70,r);
+vec3 room(vec2 uv,vec3 d,out float lit){vec2 id=floor(uv),f=fract(uv);float r=hh(id+7.),r2=hh(id*1.7+3.),r3=hh(id*2.3+11.);lit=step(${LIT},r);
   vec3 dir=vec3(d.xy,max(d.z,.05));vec3 p=vec3(f,0.);vec3 t=(step(vec3(0.),dir)-p)/dir;t.z=1.15/dir.z;float k=min(t.x,min(t.y,t.z));vec3 h=p+dir*k;
   vec3 w=mix(vec3(.42,.38,.33),vec3(.30,.36,.42),r2);if(r3>.6)w=mix(w,vec3(.46,.30,.22),.6);vec3 c=w*.55;
   if(k==t.y)c=dir.y>0.?vec3(.55):vec3(.20,.14,.09);else if(k==t.x)c=w*.42;else{float q=step(.18,h.x)*step(h.x,.62)*step(h.y,.42+r2*.2);c=mix(c,vec3(.10,.08,.07)+w*.12*r3,q);}
   float ao=(1.-h.z*.45)*(.55+.45*smoothstep(0.,.25,min(min(h.x,1.-h.x),min(h.y,1.-h.y))));
-  c*=ao*mix(.20,.95,lit)*mix(vec3(1.),vec3(1.25,.98,.66),lit);
+  c*=ao*mix(.20,.95,lit)*mix(vec3(1.),${LITC},lit);
   /* rideaux et stores */
   float cu=r2>.45?step(f.x,.08+.22*r)+step(1.-.08-.22*r3,f.x):0.;float st=r3>.72?step(1.-(.15+.5*r),f.y):0.;float fold=.75+.25*sin(f.x*75.);
   c=mix(c,vec3(.55,.52,.46)*fold*mix(.32,.75,lit),clamp(cu,0.,1.)*.9);c=mix(c,vec3(.60,.58,.53)*(.8+.2*sin(f.y*160.))*mix(.35,.75,lit),st*.92);return c;}
@@ -52,14 +54,14 @@ void main() {`);
     sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`
 {vec3 V=normalize(uCam-vWPos),N=normalize(vWn);float dist=distance(uCam,vWPos);stS=vec3(0.);stH=1.;stK=0.;float gl=vSg.x,em=vSg.y,mt=vSg.z;vec3 c=vC.rgb;
  if(vU3.z>14.5){ /* vitre */
-  vec3 T=normalize(cross(vec3(0.,1.,0.),N)),B=cross(N,T);vec3 dv=-V;vec3 d=vec3(dot(dv,T),dot(dv,B),-dot(dv,N));float lit;vec3 rm=room(vU3.xy,d,lit);float fa=smoothstep(70.,220.,dist);rm=mix(rm,mix(vec3(.035,.045,.055),vec3(.26,.24,.20),step(.80,hh(floor(vU3.xy)+5.))*.7),fa*.85);
-  c=vec3(.012,.016,.020);float cs=max(dot(N,V),0.);vec3 nn=N+(texture2D(uGr,vU3.xy*.13).rgb-.5)*.012;vec3 R=reflect(-V,normalize(nn));float F=mix(.09,.20,fa)+.91*pow(1.-cs,4.5);F=min(F,1.);F=max(F,mt);
-  vec3 sk=mix(vec3(.085,.095,.080),skyAt(R,1.2+fa*1.5)*.62,smoothstep(-.03,.10,R.y));totalEmissiveRadiance+=rm*vC.rgb*(1.-F)*(.55+em*2.);stS=sk*F;stK=1.;gl=1.;}
+  vec3 T=normalize(cross(vec3(0.,1.,0.),N)),B=cross(N,T);vec3 dv=-V;vec3 d=vec3(dot(dv,T),dot(dv,B),-dot(dv,N));float lit;vec3 rm=room(vU3.xy,d,lit);float fa=smoothstep(70.,220.,dist);rm=mix(rm,${CARTE===1?'mix(vec3(.030,.040,.060),mix(vec3(.44,.31,.19),vec3(.15,.31,.47),step(.5,hh(floor(vU3.xy)+9.))),step(.60,hh(floor(vU3.xy)+5.)))':'mix(vec3(.035,.045,.055),vec3(.26,.24,.20),step(.80,hh(floor(vU3.xy)+5.))*.7)'},fa*.85);
+  c=vec3(.012,.016,.020);float cs=clamp(dot(N,V),0.,1.);vec3 nn=N+(texture2D(uGr,vU3.xy*.13).rgb-.5)*.012;vec3 R=reflect(-V,normalize(nn));float F=mix(.09,.20,fa)+.91*pow(max(1.-cs,0.),4.5);F=min(F,1.);F=max(F,mt);
+  vec3 sk=mix(vec3(.085,.095,.080),skyAt(R,1.2+fa*1.5)*.62,smoothstep(-.03,.10,R.y));totalEmissiveRadiance+=rm*vC.rgb*(1.-F)*(${LITK}+em*2.);stS=sk*F;stK=1.;gl=1.;}
  else{vec3 tx=texture(uSA,vec3(vU3.xy,min(vU3.z,13.))).rgb*vIv;if(vU3.z>13.5)tx=vec3(1.);float l=dot(tx,vec3(.3333));stH=l;
   vec4 g=texture2D(uGr,abs(N.y)>.7?vWPos.xz*.043:vec2(vWPos.x+vWPos.z,vWPos.y)*vec2(.043,.021));float gk=1.-em*.8;c*=tx*mix(1.,.80+.40*g.r,.75*gk);
   if(abs(N.y)<.7)c*=1.-.16*gk*smoothstep(.45,.95,g.g)*g.r;
   totalEmissiveRadiance+=c*em*8.;
-  if(gl>.03){float cs=max(dot(N,V),0.);vec3 R=reflect(-V,normalize(N+(g.bgr-.5)*.05*(1.-gl)));float F=mix(.04,1.,mt)+(1.-mix(.04,1.,mt))*pow(1.-cs,5.)*gl;vec3 sk=mix(vec3(.10,.11,.09)*(.6+vC.a*.4),skyAt(R,(1.-gl)*7.)*.7,smoothstep(-.15*(1.-gl)-.03,.15*(1.-gl)+.04,R.y));stS=sk*F*mix(vec3(1.),c*1.25,mt)*(.35+.65*gl);stK=1.;c*=1.-mt*.92;}
+  if(gl>.03){float cs=clamp(dot(N,V),0.,1.);vec3 R=reflect(-V,normalize(N+(g.bgr-.5)*.05*(1.-gl)));float F=mix(.04,1.,mt)+(1.-mix(.04,1.,mt))*pow(max(1.-cs,0.),5.)*gl;vec3 sk=mix(vec3(.10,.11,.09)*(.6+vC.a*.4),skyAt(R,(1.-gl)*7.)*.7,smoothstep(-.15*(1.-gl)-.03,.15*(1.-gl)+.04,R.y));stS=sk*F*mix(vec3(1.),c*1.25,mt)*(.35+.65*gl);stK=1.;c*=1.-mt*.92;}
   }
  diffuseColor.rgb=c;stK*=gl;}`);
     sh.fragmentShader=rep(sh.fragmentShader,'#include <normal_fragment_maps>',`if(vU3.z<13.5)normal=bumpN(-vViewPosition,normal,stH,.0075);`);
@@ -72,11 +74,13 @@ export class SB{
   constructor(){this.P=[];this.N=[];this.U=[];this.C=[];this.S=[];this.I=[];this.n=0;this.col=[1,1,1];this.ly=1;this.gl=0;this.em=0;this.mt=0;this.sc=1;this.ao=1;this.M=null}
   /* matière courante : m('beton','#ccc',{gl:brillance, em:lumière, mt:métal, sc:mètres par motif}) */
   m(l,c='#ffffff',{gl=0,em=0,mt=0,sc=0}={}){this.ly=typeof l==='string'?(l==='verre'?VERRE:l==='uni'?LUM:SF[l]):l;_c.set(c);this.col=[Math.sqrt(_c.r),Math.sqrt(_c.g),Math.sqrt(_c.b)];this.gl=gl;this.em=em;this.mt=mt;this.sc=sc||[4,3,4,2.5,3,1.92,4,3.2,3.6,1.5,3.6,5,3.2,2.2,1,1][this.ly];return this}
-  v(p,n,u,w,ao=1){if(this.M){const e=this.M.elements,x=p[0],y=p[1],z=p[2];p=[e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]];const a=n[0],b=n[1],c=n[2];let nx=e[0]*a+e[4]*b+e[8]*c,ny=e[1]*a+e[5]*b+e[9]*c,nz=e[2]*a+e[6]*b+e[10]*c;const l=Math.hypot(nx,ny,nz)||1;n=[nx/l,ny/l,nz/l]}
+  v(p,n,u,w,ao=1){if(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]<1e-8)n=[0,1,0];if(this.M){const e=this.M.elements,x=p[0],y=p[1],z=p[2];p=[e[0]*x+e[4]*y+e[8]*z+e[12],e[1]*x+e[5]*y+e[9]*z+e[13],e[2]*x+e[6]*y+e[10]*z+e[14]];const a=n[0],b=n[1],c=n[2];let nx=e[0]*a+e[4]*b+e[8]*c,ny=e[1]*a+e[5]*b+e[9]*c,nz=e[2]*a+e[6]*b+e[10]*c;const l=Math.hypot(nx,ny,nz)||1;n=[nx/l,ny/l,nz/l]}
     this.P.push(p[0],p[1],p[2]);this.N.push(n[0],n[1],n[2]);this.U.push(u,w);this.C.push(this.col[0],this.col[1],this.col[2],ao*this.ao);this.S.push(this.ly,this.gl,this.em,this.mt);return this.n++}
   tri(a,b,c){this.I.push(a,b,c)}
+  /* les listes de construction ne servent plus une fois l'objet fabriqué : on rend la mémoire */
+  vide(){this.P=[];this.N=[];this.U=[];this.C=[];this.S=[];this.I=[];this.n=0;return this}
   /* quadrilatère a,b,c,d (sens direct vu de face) ; uv en mètres selon l'horizontale et la hauteur, ou imposés */
-  quad(a,b,c,d,{uv=null,n=null,ao=[1,1,1,1]}={}){const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];if(!n){n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];const l=Math.hypot(...n)||1;n=[n[0]/l,n[1]/l,n[2]/l]}
+  quad(a,b,c,d,{uv=null,n=null,ao=[1,1,1,1]}={}){const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],w=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];if(!n){n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];let l=Math.hypot(...n);if(l<1e-7){/* deux coins confondus : on prend les diagonales */const p=[c[0]-a[0],c[1]-a[1],c[2]-a[2]],q=[d[0]-b[0],d[1]-b[1],d[2]-b[2]];n=[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]];l=Math.hypot(...n)||1}n=[n[0]/l,n[1]/l,n[2]/l]}
     if(!uv){const m=Array.isArray(n[0])?[0,1,2].map(k=>(n[0][k]+n[1][k]+n[2][k]+n[3][k])/4):n;const f=Math.abs(m[1])>.75?p=>[p[0],-p[2]]:(()=>{const l=Math.hypot(m[0],m[2])||1,tx=m[2]/l,tz=-m[0]/l;return p=>[p[0]*tx+p[2]*tz,p[1]]})();uv=[f(a),f(b),f(c),f(d)].map(q=>[q[0]/this.sc,q[1]/this.sc])}
     const nn=Array.isArray(n[0])?n:[n,n,n,n],i=this.v(a,nn[0],uv[0][0],uv[0][1],ao[0]);this.v(b,nn[1],uv[1][0],uv[1][1],ao[1]);this.v(c,nn[2],uv[2][0],uv[2][1],ao[2]);this.v(d,nn[3],uv[3][0],uv[3][1],ao[3]);this.I.push(i,i+1,i+2,i,i+2,i+3);return this}
   /* boîte (centre en x,z, base en y) orientée ry, arêtes adoucies de b mètres. f : faces utiles ('xXyYzZ') */
@@ -113,7 +117,7 @@ export class SB{
   /* tube le long de points [x,y,z] ; r nombre ou fonction */
   tube(pts,r,seg=8,{cap=false}={}){const n=pts.length,V=a=>new THREE.Vector3(a[0],a[1],a[2]),Q=pts.map(V);let up=new THREE.Vector3(0,1,0),len=0,b0=this.n;const T=[],per=Math.max(1,Math.round(6.283*(typeof r==='number'?r:r(0))/this.sc));
     for(let i=0;i<n;i++)T.push(Q[Math.min(i+1,n-1)].clone().sub(Q[Math.max(i-1,0)]).normalize());let a=new THREE.Vector3().crossVectors(T[0],Math.abs(T[0].y)>.95?new THREE.Vector3(1,0,0):up).normalize();
-    for(let i=0;i<n;i++){const t=T[i];a.addScaledVector(t,-a.dot(t)).normalize();const b=new THREE.Vector3().crossVectors(t,a);if(i)len+=Q[i].distanceTo(Q[i-1]);const R=typeof r==='number'?r:r(i/(n-1));
+    for(let i=0;i<n;i++){const t=T[i];a.addScaledVector(t,-a.dot(t));if(a.lengthSq()<1e-5)a.crossVectors(t,Math.abs(t.y)>.95?new THREE.Vector3(1,0,0):up);a.normalize();const b=new THREE.Vector3().crossVectors(t,a);if(i)len+=Q[i].distanceTo(Q[i-1]);const R=typeof r==='number'?r:r(i/(n-1));
       for(let k=0;k<=seg;k++){const g=k/seg*6.28318,c=Math.cos(g),s=Math.sin(g),nx=a.x*c+b.x*s,ny=a.y*c+b.y*s,nz=a.z*c+b.z*s;this.v([Q[i].x+nx*R,Q[i].y+ny*R,Q[i].z+nz*R],[nx,ny,nz],k/seg*per,len/this.sc)}}
     for(let i=0;i<n-1;i++)for(let k=0;k<seg;k++){const p=b0+i*(seg+1)+k,q=p+seg+1;this.I.push(p,p+1,q+1,p,q+1,q)}
     return this}

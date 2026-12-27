@@ -5,7 +5,7 @@
    Les rochers sont des scans 3D de vrais rochers.
    ========================================================================== */
 import * as THREE from 'three';
-import {GU,hook,rep,SUN,WORLD,GLSL_FOG,GLSL_TM,GLSL_BUMP} from './core.js';
+import {GU,hook,rep,SUN,WORLD,GLSL_FOG,GLSL_TM,GLSL_BUMP,CARTE} from './core.js';
 import {texArray} from './terrain.js';
 
 const D='assets/gfx/';
@@ -31,10 +31,15 @@ function vegMat(U,fade,{cross=false,snow=true,a2c=true}={}){
   const F={value:fade};
   return hook(m,'veg'+(cross?'X':'')+(snow?'S':''),sh=>{Object.assign(sh.uniforms,U,{uFade:F});
     sh.vertexShader=rep(sh.vertexShader,'#include <common>',`#include <common>
-attribute vec4 aD,iA,iB,iC;uniform float uTime;uniform vec4 uWind,uFade;varying vec3 vUL;varying vec4 vV,vT;varying vec2 vF;varying float vCt;`);
+attribute vec4 aD,iA,iB,iC;uniform float uTime;uniform vec4 uWind,uFade,uCar;varying vec3 vUL;varying vec4 vV,vT;varying vec2 vF;varying float vCt;`);
     sh.vertexShader=rep(sh.vertexShader,'#include <beginnormal_vertex>','float rS=sin(iB.x),rC=cos(iB.x);vec3 objectNormal=vec3(normal.x*rC+normal.z*rS,normal.y,-normal.x*rS+normal.z*rC);');
     sh.vertexShader=rep(sh.vertexShader,'#include <begin_vertex>',`
-vec3 q=position*iA.w;q.y*=iC.w<0.?1.:1.;float ph=iA.x*.061+iA.z*.047,sw=sin(uTime*1.15+ph)+.45*sin(uTime*2.7+ph*1.7);
+vec3 q=position*iA.w;
+#ifdef CROSS
+float kB;{vec3 a=iA.xyz-uCam,b=uCar.xyz-uCam;float l=length(a),L=max(length(b),.01),t=dot(a,b)/L,r=length(a-b/L*t);kB=uCar.w>.5?max(smoothstep(1.3,3.2,r),smoothstep(L-2.5,L,t)):1.;kB*=smoothstep(1.2,3.4,l)*(uFade.w>0.?1.-smoothstep(uFade.z,uFade.w,l):1.);}
+q*=vec3(.35+.65*kB,kB,.35+.65*kB);
+#endif
+float ph=iA.x*.061+iA.z*.047,sw=sin(uTime*1.15+ph)+.45*sin(uTime*2.7+ph*1.7);
 vec3 transformed=vec3(q.x*rC+q.z*rS,q.y,-q.x*rS+q.z*rC);
 #ifdef CROSS
 transformed.xz+=uWind.xy*(sin(uTime*1.9+ph*3.)*.6+.4*sin(uTime*3.7+ph*9.)+.35)*uWind.z*aD.y*.16*iA.w;
@@ -43,7 +48,11 @@ transformed.xz+=uWind.xy*(sw*.5+.3)*uWind.z*(q.y*q.y*.0012+aD.y*.11);
 transformed+=objectNormal*(sin(uTime*4.9+ph*3.+position.x*2.1+position.y*1.7)*aD.y*.05*uWind.z);
 #endif
 transformed+=iA.xyz;
+#ifdef CROSS
+vCt=0.;vF=vec2(2.,-1.);if(kB<.02)transformed.y-=9e3;
+#else
 {float d=distance(uCam,iA.xyz);vCt=step(d,34.);vF=vec2(uFade.y>0.?smoothstep(uFade.x,uFade.y,d):2.,uFade.w>0.?smoothstep(uFade.z,uFade.w,d):-1.);}
+#endif
 #ifdef CROSS
 {float cd=iB.y,ly=floor(cd/4.+.01),ce=cd-ly*4.;vUL=vec3((uv+vec2(mod(ce,2.),floor(ce/2.)))*.5,ly);}
 #else
@@ -55,8 +64,8 @@ vV=vec4(aD.x,aD.w,iB.z,iB.w);vT=iC;`);
 bool carCut(vec3 p,float ig){vec3 a=p-uCam,b=uCar.xyz-uCam;float l=length(a),L=max(length(b),.01),t=dot(a,b)/L,r=length(a-b/L*t),R=mix(1.9,3.3,clamp(t/L,0.,1.));float k=max(smoothstep(R*.65,R*1.5,r),smoothstep(L-3.,L-1.,t))*smoothstep(1.6,4.2,l);return k<=ig;}
 void main() {`);
     sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`
-{vec4 t=texture(uVeg,vUL);float ig=ign(gl_FragCoord.xy);if(ig<vF.y||ig>=vF.x)discard;if(vCt*uCar.w>.5&&carCut(vWPos,ig))discard;
- float a=t.a*(1.+lodA(vUL.xy,512.)*.24);if(a<.34)discard;diffuseColor.a=clamp((a-.45)/max(fwidth(a),.02)+.5,0.,1.);
+{vec4 t=texture(uVeg,vUL);float a=t.a*(1.+lodA(vUL.xy,512.)*.24),fa=max(fwidth(a),.02),ig=ign(gl_FragCoord.xy);if(ig<vF.y||ig>=vF.x)discard;if(vCt*uCar.w>.5&&carCut(vWPos,ig))discard;
+ if(a<.34)discard;diffuseColor.a=clamp((a-.45)/fa+.5,0.,1.);
  vec3 c=t.rgb;float L=dot(c,vec3(.3,.59,.11));c=mix(c,vT.rgb*L*1.12,vT.a*vV.y);
  #ifdef CROSS
  c*=vT.rgb*1.35;
@@ -88,9 +97,9 @@ export function buildNature({renderer,scene,J,imp,terra,lists,env}){
     const sp=palm?pick([['coco',.62],['datte',.38]],h):pick([['sapin1',.34],['sapin2',.48],['sapin3',.18]],h);
     const v=.82+R()*.36;T.push({isle:p.isle,x:p.x,y:p.y,z:p.z,s:p.s*(palm?.92:1),rot:p.rot,sp,sn:palm?0:p.sn,c:palm?[1,1,1,0]:[.62*v+R()*.16,1.10*v,.56*v+R()*.22,.45]})}
   const FALL=[[1.95,1.02,.16],[2.25,.66,.20],[2.05,1.42,.16],[2.55,1.12,1.62]];
-  for(const p of lists.leaves){const sp=pick([['hetreL',.24],['hetreH',.20],['orme',.22],['chene',.24],['mangue',.10]],R()),v=.85+R()*.32;
+  for(const p of lists.leaves){const h0=R(),sp=p.sp?name[p.sp]:pick([['hetreL',.24],['hetreH',.20],['orme',.22],['chene',.24],['mangue',.10]],h0),v=.85+R()*.32;
     /* même répartition de couleurs qu'avant : surtout vert, quelques arbres d'automne et en fleurs */
-    const c=p.k===0?[.58*v+R()*.38,1.14*v,.26*v+R()*.18,.62]:[...FALL[p.k-1],p.k===4?.78:.72];T.push({isle:p.isle,x:p.x,y:p.y,z:p.z,s:p.s*.94,rot:p.rot,sp,sn:0,c})}
+    const c=p.c?p.c:p.k===0?[.58*v+R()*.38,1.14*v,.26*v+R()*.18,.62]:[...FALL[p.k-1],p.k===4?.78:.72];T.push({isle:p.isle,x:p.x,y:p.y,z:p.z,s:p.s*.94,rot:p.rot,sp,sn:0,c})}
   const nT=T.length,SA=new Float32Array(nT*4),SB=new Float32Array(nT*4),SC=new Float32Array(nT*4),rad=new Float32Array(nT),hgt=new Float32Array(nT);
   T.forEach((t,i)=>{SA.set([t.x,t.y,t.z,t.s],i*4);SB.set([t.rot,t.sp,t.sn,R()],i*4);SC.set(t.c,i*4);const a=J.arbres[t.sp];rad[i]=Math.max(a.r,a.H*.55)*t.s;hgt[i]=a.H*.5*t.s});
   const SRC=[SA,SB,SC];
@@ -117,7 +126,7 @@ vQ=position.xy;vUA=atl(atan(dh.x,dh.y)-iB.x,ring,position.xy,iB.y);vT=iC;vS=vec4
     sh.fragmentShader=rep(sh.fragmentShader,'void main() {',`uniform sampler2D uImp;varying vec2 vQ;varying vec2 vUA;varying vec4 vT,vS;varying vec3 vX,vDi;varying float vF;${DITH}${LODA}
 void main() {`);
     sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`
-{vec4 t=texture2D(uImp,vUA);if(ign(gl_FragCoord.xy)>=vF+.001)discard;float a=t.a*(1.+lodA(vUA,2048.)*.30);if(a<.30)discard;diffuseColor.a=clamp((a-.42)/max(fwidth(a),.03)+.5,0.,1.);
+{vec4 t=texture2D(uImp,vUA);float a=t.a*(1.+lodA(vUA,2048.)*.30),fa=max(fwidth(a),.03);if(ign(gl_FragCoord.xy)>=vF+.001)discard;if(a<.30)discard;diffuseColor.a=clamp((a-.42)/fa+.5,0.,1.);
  vec3 c=t.rgb;float L=dot(c,vec3(.3,.59,.11)),lf=smoothstep(-.02,.06,c.g-c.r*.96);c=mix(c,vT.rgb*L*1.12,vT.a*max(lf,.35));
  if(vS.w>.01){float k=smoothstep(.02,.075,L)*.85;c=mix(c,vec3(.78,.83,.90)*(.35+min(L*9.,.75)),k*vS.w);}
  diffuseColor.rgb=c;}`);
@@ -151,13 +160,14 @@ uniform sampler2DArray uRn;
 #endif
 ${DITH}${GLSL_BUMP}
 void main() {`);
-      sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`{float ig=ign(gl_FragCoord.xy);if(ig<vF.y||ig>=vF.x)discard;vec3 c=texture(uRk,vUR).rgb;vec3 n=normalize(vWn);
- float mac=texture2D(uTN,vWPos.xz*.061).a,ds=smoothstep(1000.,1160.,vWPos.x)*(1.-smoothstep(700.,860.,vWPos.z));
+      sh.fragmentShader=rep(sh.fragmentShader,'#include <map_fragment>',`{vec3 c=texture(uRk,vUR).rgb;vec3 n=normalize(vWn);
+ float mac=texture2D(uTN,vWPos.xz*.061).a,ds=${CARTE?'0.':'smoothstep(1000.,1160.,vWPos.x)*(1.-smoothstep(700.,860.,vWPos.z))'};${CARTE===1?'{vec2 q=vWPos.xz;c=dot(c,vec3(.3,.59,.11))*(q.x<0.?(q.y<0.?vec3(.92,.95,1.02):vec3(.66,1.02,1.28)):(q.y<0.?vec3(1.80,.70,.38):vec3(.80,.56,1.35)));}':''}
  /* mousse et neige sur le dessus */
- {vec3 a=abs(n);vec2 q=a.y>max(a.x,a.z)?vWPos.xz:(a.x>a.z?vWPos.zy:vWPos.xy);vec3 dt=texture(uTA,vec3(q*(ds>.5?.13:.17),ds>.5?7.:2.)).rgb;float l=dot(dt,vec3(.3,.59,.11))*(ds>.5?4.2:4.6);rkH=l;float k=smoothstep(.7,2.2,vRo.w)*.7;c*=mix(1.,clamp(l,.45,1.6),k);}
- float up=n.y+(mac-.5)*.9;float ms=smoothstep(.55,.95,up)*(1.-ds)*.75;c=mix(c,vec3(.085,.115,.030)*(.7+mac*.8),ms);
- float sn=max(smoothstep(420.,640.,-vWPos.z),smoothstep(78.,104.,vWPos.y))*(1.-ds);c=mix(c,vec3(.80,.84,.90),sn*smoothstep(.30,.62,n.y+(mac-.5)*.5));
+ {vec3 a=abs(n);vec2 q=a.y>max(a.x,a.z)?vWPos.xz:(a.x>a.z?vWPos.zy:vWPos.xy);vec3 dt=texture(uTA,vec3(q*(ds>.5?.13:.17),ds>.5?7.:${CARTE===1?'1.':'2.'})).rgb;float l=dot(dt,vec3(.3,.59,.11))*(ds>.5?4.2:4.6);rkH=l;float k=smoothstep(.7,2.2,vRo.w)*.7;c*=mix(1.,clamp(l,.45,1.6),k);}
+ float up=n.y+(mac-.5)*.9;float ms=smoothstep(.55,.95,up)*(1.-ds)*${CARTE===1?'0.':'.75'};c=mix(c,vec3(.085,.115,.030)*(.7+mac*.8),ms);
+ float sn=${CARTE===1?'step(vWPos.x,0.)*step(0.,vWPos.z)*.9':CARTE===2?'0.':'max(smoothstep(420.,640.,-vWPos.z),smoothstep(78.,104.,vWPos.y))*(1.-ds)'};c=mix(c,vec3(.80,.84,.90),sn*smoothstep(.30,.62,n.y+(mac-.5)*.5));
  diffuseColor.rgb=c;}`);
+      sh.fragmentShader=rep(sh.fragmentShader,'#include <dithering_fragment>','#include <dithering_fragment>\n{float ig=ign(gl_FragCoord.xy);if(ig<vF.y||ig>=vF.x)discard;}');
       sh.fragmentShader=rep(sh.fragmentShader,'#include <normal_fragment_begin>',`vec3 normal=normalize(vNormal);
 #ifdef HQ
 {vec3 p1=dFdx(-vViewPosition),p2=dFdy(-vViewPosition);vec2 u1=dFdx(vUR.xy),u2=dFdy(vUR.xy);vec3 a=cross(p2,normal),b=cross(normal,p1);vec3 tg=a*u1.x+b*u2.x,bt=a*u1.y+b*u2.y;float im=1./sqrt(max(max(dot(tg,tg),dot(bt,bt)),1e-12));vec3 nn=texture(uRn,vUR).xyz*2.-1.;normal=normalize(tg*im*nn.x+bt*im*nn.y+normal*nn.z);}

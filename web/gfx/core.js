@@ -15,13 +15,18 @@ export const LOOK={
   saturation:1.10,
   brume:.00017            // densité de la brume (0 = aucune)
 };
+/* carte choisie : 0 les îles, 1 l'espace, 2 méga city (retenue d'une fois sur l'autre) */
+export const CARTE=(()=>{try{const u=new URLSearchParams(location.search).get('carte'),v=u!==null?+u:+(localStorage.getItem('tc-carte')||0);return v===1||v===2?v:0}catch(e){return 0}})();
+if(CARTE===1)Object.assign(LOOK,{soleil:3.15,couleurSoleil:'#fff0df',ambiance:1.36,contraste:1.05,saturation:1.12,brume:.00012});
 export const SUN=new THREE.Vector3(-.506,.537,.675).normalize();
 export const SEA=-24,WORLD=3000;
 
 const px=(r,g,b,a)=>{const t=new THREE.DataTexture(new Uint8Array([r,g,b,a]),1,1);t.needsUpdate=true;return t};
 export const whiteTex=px(255,255,255,255);
-/* uniformes partagés par tous les matériaux */
+/* uniformes partagés par tous les matériaux ; IN = 1 quand la caméra est dans un stade fermé (éclairage des projecteurs, plus de soleil) */
+const IN={value:0};
 export const GU={
+  uIn:IN,uInS:IN,
   uTime:{value:0},uSunD:{value:SUN},uCam:{value:new THREE.Vector3()},
   uLM:{value:px(255,255,0,0)},             // carte de lumière du monde : R soleil, G ciel (occlusion), B goudron, A terre
   uLMk:{value:new THREE.Vector2(1/WORLD,.5)},
@@ -34,8 +39,9 @@ export const GU={
   uWind:{value:new THREE.Vector4(.8,.6,1,0)},
   uSkyT:{value:null}                       // panorama du ciel, pour les reflets
 };
+if(CARTE===1){GU.uFogC.value.setRGB(.215,.180,.410);GU.uFogS.value.setRGB(.60,.44,.62)}
 /* lumière ambiante du ciel photographié (harmoniques sphériques calculées hors ligne) */
-export const SKY_SH=[[.8997,.9754,.9753],[-.1369,.0015,.329],[.0724,.0921,.0996],[-.0218,-.0582,-.088],[-.037,-.0574,-.0784],[.0952,.1104,.1161],[.2019,.2076,.1805],[-.1801,-.1521,-.1226],[.2349,.2253,.1675]];
+export const SKY_SH=CARTE===1?[[.6401,.6117,.8967],[.16,.19,.27],[-.0743,-.0947,-.0551],[.0467,.0613,.0503],[.0313,.0464,.0425],[-.0557,-.0623,-.0316],[.1232,.1163,.1484],[-.0562,-.0368,-.0083],[.0591,.0452,.1268]]:CARTE===2?[[.945,.965,.935],[.0,.05,.145],[.0724,.0921,.0996],[-.0218,-.0582,-.088],[-.037,-.0574,-.0784],[.0952,.1104,.1161],[.1819,.1876,.1605],[-.1801,-.1521,-.1226],[.2049,.1953,.1475]]:[[.8997,.9754,.9753],[-.1369,.0015,.329],[.0724,.0921,.0996],[-.0218,-.0582,-.088],[-.037,-.0574,-.0784],[.0952,.1104,.1161],[.2019,.2076,.1805],[-.1801,-.1521,-.1226],[.2349,.2253,.1675]];
 
 /* ---------- GLSL commun ---------- */
 export const GLSL_TM=`
@@ -58,9 +64,13 @@ vec3 worldFog(vec3 col,vec3 wp){vec3 v=wp-uCam;float d=length(v);vec3 r=v/max(d,
   return mix(col,hz,min(f,.96));}`;
 
 /* couleur du ciel dans une direction (pour les reflets) */
-export const GLSL_SKY=`uniform sampler2D uSkyT;
+export const GLSL_SKY=`uniform sampler2D uSkyT;uniform float uInS;
+/* reflet de la salle : charpente sombre, rangées de projecteurs, écran central, anneaux de LED */
+vec3 domeAt(vec3 d,float lod){float y=max(d.y,.03);vec2 p=d.xz/y;float r=length(p),w=.05+lod*.045;vec3 c=mix(vec3(.030,.036,.055),vec3(.012,.014,.022),smoothstep(.1,.9,y));
+ vec2 q=abs(fract(vec2(p.x*1.15,p.y*1.6)+.5)-.5);float l=smoothstep(.17+w,.17-w,q.x)*smoothstep(.07+w,.07-w,q.y)*step(r,3.2);c+=vec3(2.5,2.6,2.9)*l*(1.-smoothstep(1.2,3.2,r))/(1.+lod*.9);
+ c+=vec3(.9,.95,1.2)*smoothstep(.36+w*2.,.36-w*2.,max(abs(p.x),abs(p.y)))*.55;c+=mix(vec3(.60,.22,.05),vec3(.06,.24,.75),smoothstep(-.4,.4,d.x))*exp(-y*7.)*.55;return c;}
 vec3 invTM(vec3 y){y=min(y,vec3(.97));vec3 A=1.05-.98*y,B=.030-.42*y,C2=-.115*y;return (-B+sqrt(max(B*B-4.*A*C2,vec3(0.))))/(2.*A);}
-vec3 skyAt(vec3 d,float lod){float u=atan(d.x,-d.z)/6.2831853+.5,v=(asin(clamp(d.y,.012,1.))+.13962634)/1.71042267;return invTM(textureLod(uSkyT,vec2(u,v),lod).rgb);}`;
+vec3 skyAt(vec3 d,float lod){if(uInS>.5)return domeAt(d,lod);float u=atan(d.x,-d.z)/6.2831853+.5,v=(asin(clamp(d.y,.012,1.))+.13962634)/1.71042267;return invTM(textureLod(uSkyT,vec2(u,v),lod).rgb);}`;
 /* relief à partir d'une simple valeur de hauteur (sans carte de normales) */
 export const GLSL_BUMP=`vec3 bumpN(vec3 vp,vec3 n,float h,float k){vec3 sx=dFdx(vp),sy=dFdy(vp),r1=cross(sy,n),r2=cross(n,sx);float det=dot(sx,r1);vec2 dh=clamp(vec2(dFdx(h),dFdy(h)),-.6,.6)*k;return normalize(abs(det)*n-sign(det)*(dh.x*r1+dh.y*r2)+n*1e-7);}`;
 
@@ -73,7 +83,7 @@ C.fog_vertex=`#ifdef USE_FOG
 vWPos=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz+uCam;
 #endif`;
 C.fog_pars_fragment=`#ifdef USE_FOG
-varying vec3 vWPos;uniform vec3 fogColor;uniform sampler2D uLM;uniform vec2 uLMk;uniform float uRT,uTime;
+varying vec3 vWPos;uniform vec3 fogColor;uniform sampler2D uLM;uniform vec2 uLMk;uniform float uRT,uTime,uIn;
 #ifdef VBAKE
 varying vec2 vBake;
 #endif
@@ -90,10 +100,17 @@ for(const k in THREE.ShaderLib){const S=THREE.ShaderLib[k];if(S.fragmentShader&&
 C.lights_fragment_begin=C.lights_fragment_begin
  .replace('IncidentLight directLight;',`float gSunV=1.,gAO=1.;
 #if defined(USE_FOG)&&defined(WLM)
-{vec4 lmT=texture2D(uLM,vWPos.xz*uLMk.x+uLMk.y);gSunV=lmT.r;gAO=lmT.g;}
+{vec2 lu=vWPos.xz*uLMk.x+uLMk.y;vec4 lmT=texture2D(uLM,lu);
+#ifdef WLMB
+vec2 le=vec2(1.5,.55)*uLMk.x;lmT=(lmT*2.+texture2D(uLM,lu+le)+texture2D(uLM,lu-le)+texture2D(uLM,lu+vec2(-le.y,le.x))+texture2D(uLM,lu-vec2(-le.y,le.x)))/6.;
+#endif
+gSunV=lmT.r;gAO=lmT.g;}
 #endif
 #if defined(USE_FOG)&&defined(VBAKE)
 gSunV*=vBake.x;gAO*=vBake.y;
+#endif
+#ifdef USE_FOG
+if(uIn>.5){gSunV=1.;gAO=1.;}
 #endif
 #ifdef SUNK
 SUNK
